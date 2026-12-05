@@ -29,7 +29,7 @@ CheckpointState = Literal[
 
 @dataclass(frozen=True, slots=True)
 class LlmCheckpointBinding:
-    """Trusted host inputs that must match before a native thread is resumed."""
+    """Trusted host inputs that must match before an execution is resumed."""
 
     run_id: str
     backend_kind: str
@@ -272,6 +272,77 @@ class LlmExecutionCheckpoint:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class ResponsesExecutionCheckpoint:
+    """One stateless DeepSeek execution and its replayable provider input."""
+
+    binding: LlmCheckpointBinding
+    deadline_at: float
+    instructions: str
+    reasoning_effort: str
+    tools: tuple[JsonObject, ...]
+    items: tuple[JsonObject, ...]
+    rounds: int = 0
+    input_tokens: int | None = 0
+    output_tokens: int | None = 0
+    active_call_id: str | None = None
+    final_text: str | None = None
+    cancelled: bool = False
+
+    def to_json(self) -> JsonObject:
+        return {
+            "version": 2,
+            "kind": "deepseek_responses",
+            "binding": self.binding.to_json(),
+            "deadline_at": self.deadline_at,
+            "instructions": self.instructions,
+            "reasoning_effort": self.reasoning_effort,
+            "tools": list(self.tools),
+            "items": list(self.items),
+            "rounds": self.rounds,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "active_call_id": self.active_call_id,
+            "final_text": self.final_text,
+            "cancelled": self.cancelled,
+        }
+
+    @classmethod
+    def from_json(cls, payload: JsonObject) -> ResponsesExecutionCheckpoint:
+        if payload.get("version") != 2 or payload.get("kind") != "deepseek_responses":
+            raise ValueError("unsupported Responses checkpoint format")
+        deadline = payload.get("deadline_at")
+        if type(deadline) not in {float, int} or not isfinite(cast(float, deadline)) or cast(float, deadline) <= 0:
+            raise ValueError("invalid Responses checkpoint deadline")
+        rounds = payload.get("rounds")
+        cancelled = payload.get("cancelled")
+        if not isinstance(rounds, int) or isinstance(rounds, bool) or rounds < 0 or not isinstance(cancelled, bool):
+            raise ValueError("invalid Responses checkpoint progress")
+        return cls(
+            binding=LlmCheckpointBinding.from_json(payload.get("binding")),
+            deadline_at=cast(float, deadline),
+            instructions=_string(payload, "instructions"),
+            reasoning_effort=_string(payload, "reasoning_effort"),
+            tools=_object_list(payload, "tools"),
+            items=_object_list(payload, "items"),
+            rounds=rounds,
+            input_tokens=_token_total(payload.get("input_tokens")),
+            output_tokens=_token_total(payload.get("output_tokens")),
+            active_call_id=_optional_string(payload, "active_call_id"),
+            final_text=_optional_string(payload, "final_text"),
+            cancelled=cancelled,
+        )
+
+
+type ExecutionCheckpoint = LlmExecutionCheckpoint | ResponsesExecutionCheckpoint
+
+
+def deserialize_execution_checkpoint(payload: JsonObject) -> ExecutionCheckpoint:
+    if payload.get("version") == 2:
+        return ResponsesExecutionCheckpoint.from_json(payload)
+    return LlmExecutionCheckpoint.from_json(payload)
+
+
 @runtime_checkable
 class LlmExecutionJournal(Protocol):
     """Host-owned, lease-bound storage for one typed execution checkpoint."""
@@ -281,6 +352,28 @@ class LlmExecutionJournal(Protocol):
     async def load(self) -> LlmExecutionCheckpoint | None: ...
 
     async def save(self, checkpoint: LlmExecutionCheckpoint) -> None: ...
+
+
+@runtime_checkable
+class ResponsesExecutionJournal(LlmExecutionJournal, Protocol):
+    """Optional Responses support on the same lease-fenced run journal."""
+
+    async def load_responses(self) -> ResponsesExecutionCheckpoint | None: ...
+
+    async def save_responses(self, checkpoint: ResponsesExecutionCheckpoint) -> None: ...
+
+
+def _object_list(payload: JsonObject, name: str) -> tuple[JsonObject, ...]:
+    values = payload.get(name)
+    if not isinstance(values, list):
+        raise TypeError(f"Responses checkpoint {name} must be a list")
+    return tuple(require_json_object(value, label=name) for value in values)
+
+
+def _token_total(value: JsonValue) -> int | None:
+    if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
+        raise ValueError("invalid Responses checkpoint token total")
+    return value
 
 
 def _string(payload: JsonObject, name: str) -> str:

@@ -849,6 +849,14 @@ LLM transport contracts and reusable backends.
 The platform owns transport mechanics. Apps own model policy, prompts, and
 business-specific output schemas.
 
+`DeepSeekResponsesBackend` is a direct `LlmBackend`. It owns one bounded
+stateless Responses execution per planner run. Its trusted tool factory and
+turn allowlist select the existing host dispatcher. `RunCheckpointStore`
+persists provider input items and tool results under the current run lease.
+The direct Responses checkpoint has its own version and backend binding.
+The planner and its queue own retry, and the application supplies dialogue
+context for newly claimed runs.
+
 `CodexDeepSeekCredentials` provisions the DeepSeek Flash Responses route through
 the HTTP broker. The Codex adapter exposes dynamic tools as flat functions in
 this mode and restores their original selectors before host dispatch. The

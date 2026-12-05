@@ -711,6 +711,17 @@ that lease-bound persistence as `LlmExecutionJournal` on `LlmRequest.journal`.
 The journal identifies the stable run, while `SessionLlmBackend` constructs the
 native binding from its actual effective execution settings.
 
+The same lease-bound journal also implements `ResponsesExecutionJournal` for
+`DeepSeekResponsesBackend`. It saves a separate version-2
+`ResponsesExecutionCheckpoint`, bound to `deepseek_responses` and its model.
+Existing `LlmExecutionJournal.load()` and `.save()` keep the native checkpoint
+contract. The Responses variant carries the original input, provider items,
+each returned function result and the total deadline. Before dispatch it saves
+the active call ID, then atomically replaces that marker with the result. A
+retry resumes the remaining calls and provider rounds. A marker with no result
+indicates an ambiguous outcome and stops replay. Both formats use the same run
+column and lease token.
+
 `ResumableSessionBackend` extends native sessions with trusted `resume` and
 exact-receipt `pause_delivery`. `DeliveryPauseResult` distinguishes a completed
 final result, a confirmed interruption and an unresolved pending delivery.

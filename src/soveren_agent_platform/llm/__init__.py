@@ -12,6 +12,7 @@ from soveren_agent_platform.llm.backends import (
     CodexSessionPrompt,
     CodexSessionPromptReceipt,
     ConversationToolRegistryFactory,
+    DeepSeekResponsesBackend,
     OpenAICompatibleBackend,
     SandboxedCodexRuntime,
     TenantCodexCredentialResolver,
@@ -20,6 +21,8 @@ from soveren_agent_platform.llm.checkpoint import (
     LlmCheckpointBinding,
     LlmExecutionCheckpoint,
     LlmExecutionJournal,
+    ResponsesExecutionCheckpoint,
+    ResponsesExecutionJournal,
 )
 from soveren_agent_platform.llm.contracts import LlmBackend, LlmRequest, LlmResponse
 
@@ -30,6 +33,7 @@ __all__ = [
     "CodexSessionPromptReceipt",
     "ConversationToolRegistryFactory",
     "ConversationScope",
+    "DeepSeekResponsesBackend",
     "DynamicToolAllowlist",
     "DynamicToolSelector",
     "LlmBackend",
@@ -39,6 +43,8 @@ __all__ = [
     "LlmRequest",
     "LlmResponse",
     "OpenAICompatibleBackend",
+    "ResponsesExecutionCheckpoint",
+    "ResponsesExecutionJournal",
     "SandboxedCodexRuntime",
     "TenantCodexCredentialResolver",
     "ToolExecutionContext",
