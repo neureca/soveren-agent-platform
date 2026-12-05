@@ -822,7 +822,9 @@ Main concepts:
 - `CredentialBrokerProvisioner`: trusted manager capability that provisions a broker
   without exposing provider credentials to a conversation sandbox.
 - `HttpCredentialBinding`: fixed-origin, policy-bound static header credential
-  definition; conversation scope is the default and tenant scope is explicit.
+  definition. Conversation scope is the default and tenant scope is explicit.
+  A Responses binding additionally requires an exact `POST /responses` with the
+  configured model at the broker boundary.
 - `CredentialBrokerCapability`: opaque conversation-network URL returned without
   credential bytes. It is authorization material and must not be logged or shared.
 - `HttpCredentialBrokerProvisioner`: trusted provision/rotate/revoke capability for
@@ -846,6 +848,11 @@ LLM transport contracts and reusable backends.
 
 The platform owns transport mechanics. Apps own model policy, prompts, and
 business-specific output schemas.
+
+`CodexDeepSeekCredentials` provisions the DeepSeek Flash Responses route through
+the HTTP broker. The Codex adapter exposes dynamic tools as flat functions in
+this mode and restores their original selectors before host dispatch. The
+existing turn-scoped execution context and tool authorization still apply.
 
 ### `soveren_agent_platform.interfaces` and `soveren_agent_platform.telegram`
 

@@ -1,0 +1,31 @@
+{
+  "models": [
+    {
+      "slug": "deepseek-flash",
+      "display_name": "DeepSeek V4.1 Flash",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+        {"effort": "low", "description": "Faster reasoning"},
+        {"effort": "high", "description": "Higher reasoning effort"},
+        {"effort": "max", "description": "Maximum reasoning effort"}
+      ],
+      "shell_type": "shell_command",
+      "visibility": "list",
+      "supported_in_api": true,
+      "priority": 1,
+      "base_instructions": "You are a coding assistant. Follow the developer instructions and use the available tools when needed.",
+      "supports_reasoning_summaries": true,
+      "default_reasoning_summary": "none",
+      "support_verbosity": false,
+      "apply_patch_tool_type": "freeform",
+      "truncation_policy": {"mode": "tokens", "limit": 10000},
+      "supports_parallel_tool_calls": true,
+      "context_window": 1048576,
+      "max_context_window": 1048576,
+      "experimental_supported_tools": [],
+      "input_modalities": ["text", "image"],
+      "supports_image_detail_original": true,
+      "tool_mode": "direct"
+    }
+  ]
+}

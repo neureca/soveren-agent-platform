@@ -191,6 +191,7 @@ class HttpCredentialBinding:
     credential_prefix: str = "Bearer "
     allowed_request_headers: tuple[str, ...] = ("accept", "content-type", "user-agent")
     usage_policy: CredentialUsagePolicy = field(default_factory=CredentialUsagePolicy)
+    responses_model: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not _BINDING_NAME_RE.fullmatch(self.name):
@@ -237,6 +238,14 @@ class HttpCredentialBinding:
         if not prefixes:
             raise ValueError("HTTP credential path prefixes must not be empty")
         object.__setattr__(self, "allowed_path_prefixes", prefixes)
+        if self.responses_model is not None and (
+            not isinstance(self.responses_model, str)
+            or not self.responses_model
+            or self.responses_model.strip() != self.responses_model
+            or methods != ("POST",)
+            or prefixes != ("/responses",)
+        ):
+            raise ValueError("HTTP Responses bindings require a model and exactly POST /responses")
 
         if isinstance(self.allowed_request_headers, (str, bytes)) or any(
             not isinstance(header, str) for header in self.allowed_request_headers

@@ -296,6 +296,11 @@ API-key isolation is a separate trusted capability:
 - `revoke_http_credential(SandboxHandle, name, scope)` removes the selected binding;
   conversation scope is the default and tenant scope must be explicit.
 
+`HttpCredentialBinding.responses_model` requires exactly `POST /responses` to
+the fixed origin. The broker accepts JSON for the configured model and rejects
+subpaths and query parameters. This policy uses a distinct registry binding kind
+so broker versions without the check reject it during provisioning.
+
 `CodexCredentialProvider.provision` may also return `CodexClientInfo` for native
 client attribution. Providers with rotating protected credentials can implement
 the optional `CodexTurnCredentialProvider.refresh_for_turn(manager, handle)`.

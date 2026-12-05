@@ -588,6 +588,7 @@ class SandboxedCodexAppServerBackend:
                     approval_policy=self.approval_policy,
                     developer_instructions=self.developer_instructions,
                     dynamic_tools=self.dynamic_tools,
+                    flat_dynamic_tools=provisioning.flat_dynamic_tools,
                     output_schema=self.output_schema,
                     collaboration_mode=self.collaboration_mode,
                     create_cwd=False,

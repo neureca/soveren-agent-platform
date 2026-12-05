@@ -129,6 +129,10 @@ as model tools.
 Use one explicit credential provider:
 
 - `CodexApiKeyCredentials` streams an API key only to its shared-broker tenant registry.
+- `CodexDeepSeekCredentials` provisions a conversation-private DeepSeek Flash
+  key through the same broker. The sandbox receives a capability for exactly
+  `POST /responses` with `model="deepseek-flash"`. Use matching sandbox and broker
+  image versions for the model catalog and request policy.
 - `CodexAuthFileCredentials` streams a trusted file-based Codex login cache.
 - `ExistingCodexCredentials` reuses credentials already stored in that conversation
   container.
