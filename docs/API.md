@@ -18,7 +18,7 @@ a tagged git source:
 
 ```toml
 dependencies = [
-  "soveren-agent-platform>=0.16,<0.17",
+  "soveren-agent-platform>=0.17,<0.18",
 ]
 ```
 
@@ -948,6 +948,53 @@ output also contains a recursive `errors` list in the original order. Session
 LLM failures put the request failure first and cleanup failure second, so a
 failed close cannot replace the cause of the failed model call.
 
+## Direct DeepSeek Responses
+
+Install `soveren-agent-platform==0.17.0` and compose the backend in the trusted
+application process. The application resolves and authorizes access to the API
+key before constructing the backend.
+
+```python
+from soveren_agent_platform.llm import DeepSeekResponsesBackend
+from soveren_agent_platform.runtime import PlannerRuntime
+
+backend = DeepSeekResponsesBackend(
+    api_key=api_key,
+    tool_registry_factory=tool_registry_factory,
+    output_schema=default_schema,
+    reasoning_effort="low",
+)
+planner = PlannerRuntime(run_store=run_store, context_builder=context_builder, llm_backend=backend)
+```
+
+Set `PlannerRuntimeConfig(model="deepseek-flash", ...)`. `output_schema` on
+the request overrides the constructor default. The backend sends strict
+`text.format` and checks the final JSON locally before returning it. `cwd` and
+`env_home` bind the journal to the execution. This backend runs registered Python
+tool handlers in the trusted host process and exposes only the functions selected
+by the turn's `dynamic_tool_allowlist`. An omitted or empty allowlist exposes no
+tools. Tool-enabled runs require a matching `ToolExecutionContext` and a
+Responses-capable execution journal. The standard `PlannerRuntime` with
+`SQLiteRunStore` supplies the journal automatically. The tool registry factory
+has the same signature as the sandboxed Codex factory. The application's
+handlers remain responsible for authorizing the operations and data they expose.
+
+Each new run begins with the application-provided instructions and prompt. The
+backend calls `POST https://api.deepseek.com/responses` with HTTP streaming, and
+continues with the previous output items, including reasoning and function calls,
+followed by their `function_call_output` items. A retry of the same planner run
+uses its original inputs and stored tool results. `LlmResponse.session_id` is the
+execution ID. Use the run journal to resume a request. Supply dialogue context
+for a new request in the application prompt.
+
+The defaults are 16 provider rounds, 64 function calls and 8192 generated tokens
+per response. `timeout_s` bounds each HTTP exchange, `idle_timeout_s` bounds
+progress between meaningful stream events, and `total_timeout_s` bounds the
+whole execution including retries. Without `total_timeout_s`, `timeout_s` also
+sets the total budget. Without `idle_timeout_s`, `timeout_s` sets the idle limit.
+An ambiguous tool outcome stops the run. A retryable provider failure resumes
+within the original deadline. See the [DeepSeek Responses protocol](https://api-docs.deepseek.com/guides/responses_api/).
+
 ## Codex Runtime
 
 ### Auth Failures And Accepted-Turn Replay (Since 0.8.1)
@@ -1379,7 +1426,7 @@ OpenAI project budgets in addition to broker limits.
 
 ### DeepSeek Flash for sandboxed Codex
 
-Use the Soveren 0.16.0 package and matching runtime images. Resolve the key in
+Use Soveren 0.16.0 or newer and matching runtime images. Resolve the key in
 the trusted application process, with the same tenant authorization as the other
 credential providers.
 
@@ -1509,9 +1556,9 @@ explicitly selects credentials already persisted in the conversation container.
 Those two trusted-login providers remain readable by code inside their conversation
 sandbox and are not substitutes for API-key brokering.
 
-The packaged images are `ghcr.io/neureca/soveren-codex-sandbox:0.16.0`,
-`ghcr.io/neureca/soveren-sandbox-egress:0.16.0`, and
-`ghcr.io/neureca/soveren-credential-broker:0.16.0`. Codex runs as UID 10001. The
+The packaged images are `ghcr.io/neureca/soveren-codex-sandbox:0.17.0`,
+`ghcr.io/neureca/soveren-sandbox-egress:0.17.0`, and
+`ghcr.io/neureca/soveren-credential-broker:0.17.0`. Codex runs as UID 10001. The
 runtime drops Linux capabilities, enables
 `no-new-privileges`, limits CPU, memory, PIDs, `/tmp`, and the writable container
 layer, and permits only TCP traffic to Squid on port 3128 and the shared credential

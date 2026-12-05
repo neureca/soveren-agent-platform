@@ -46,8 +46,12 @@ from soveren_agent_platform.execution import (
 from soveren_agent_platform.idempotency import idempotency_fingerprint
 from soveren_agent_platform.json_types import JsonObject, JsonValue, require_json_object
 from soveren_agent_platform.llm.checkpoint import (
+    ExecutionCheckpoint,
     LlmExecutionCheckpoint,
     LlmExecutionJournal,
+    ResponsesExecutionCheckpoint,
+    ResponsesExecutionJournal,
+    deserialize_execution_checkpoint,
 )
 from soveren_agent_platform.llm.contracts import LlmBackend, LlmRequest
 from soveren_agent_platform.runs.contracts import (
@@ -99,12 +103,24 @@ class DecisionDispatchLeaseLostError(RuntimeError):
 
 
 @dataclass(slots=True)
-class _RunExecutionJournal(LlmExecutionJournal):
+class _RunExecutionJournal(ResponsesExecutionJournal):
     store: RunCheckpointStore
     run_id: str
     lease_token: str
 
     async def load(self) -> LlmExecutionCheckpoint | None:
+        loaded = await self._load()
+        if loaded is not None and not isinstance(loaded, LlmExecutionCheckpoint):
+            raise NonRetryableEventError("persisted LLM checkpoint is not a native session checkpoint")
+        return loaded
+
+    async def load_responses(self) -> ResponsesExecutionCheckpoint | None:
+        loaded = await self._load()
+        if loaded is not None and not isinstance(loaded, ResponsesExecutionCheckpoint):
+            raise NonRetryableEventError("persisted LLM checkpoint is not a DeepSeek Responses checkpoint")
+        return loaded
+
+    async def _load(self) -> ExecutionCheckpoint | None:
         try:
             payload = await self.store.load_checkpoint(
                 self.run_id,
@@ -117,7 +133,7 @@ class _RunExecutionJournal(LlmExecutionJournal):
         if payload is None:
             return None
         try:
-            checkpoint = LlmExecutionCheckpoint.from_json(payload)
+            checkpoint = deserialize_execution_checkpoint(payload)
         except (TypeError, ValueError, KeyError) as exc:
             raise NonRetryableEventError("persisted LLM checkpoint is invalid") from exc
         if checkpoint.binding.run_id != self.run_id:
@@ -125,6 +141,12 @@ class _RunExecutionJournal(LlmExecutionJournal):
         return checkpoint
 
     async def save(self, checkpoint: LlmExecutionCheckpoint) -> None:
+        await self._save(checkpoint)
+
+    async def save_responses(self, checkpoint: ResponsesExecutionCheckpoint) -> None:
+        await self._save(checkpoint)
+
+    async def _save(self, checkpoint: ExecutionCheckpoint) -> None:
         if checkpoint.binding.run_id != self.run_id:
             raise NonRetryableEventError("LLM checkpoint cannot change its planner run binding")
         saved = await self.store.save_checkpoint(

@@ -1,14 +1,17 @@
 [project]
 name = "soveren-agent-platform"
-version = "0.16.0"
+version = "0.17.0"
 description = "Reusable runtime core for durable agent applications."
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Soveren" }]
 requires-python = ">=3.12"
 dependencies = [
+    "aiohttp>=3.12,<4",
+    "jsonschema>=4.23,<5",
     "pydantic>=2",
     "python-dateutil>=2.8",
+    "referencing>=0.35,<1",
 ]
 
 [project.urls]
@@ -29,6 +32,7 @@ dev = [
     "python-telegram-bot>=21",
     "ruff>=0.12",
     "types-python-dateutil>=2.9",
+    "types-jsonschema>=4.23",
     "twine==6.1.0",
 ]
 

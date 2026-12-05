@@ -1,6 +1,7 @@
 """Backend-neutral LLM transport contracts."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -9,6 +10,9 @@ from soveren_agent_platform.conversation import ConversationScope
 from soveren_agent_platform.execution import DynamicToolAllowlist, ToolExecutionContext
 from soveren_agent_platform.json_types import JsonObject
 from soveren_agent_platform.llm.checkpoint import LlmExecutionJournal
+from soveren_agent_platform.sessions.backends.codex_tools import DynamicToolRegistry
+
+type ConversationToolRegistryFactory = Callable[[ConversationScope], DynamicToolRegistry | None]
 
 
 @dataclass(slots=True)

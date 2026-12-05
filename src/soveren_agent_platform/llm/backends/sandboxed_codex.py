@@ -14,7 +14,7 @@ from typing import Protocol
 from soveren_agent_platform.conversation import ConversationScope
 from soveren_agent_platform.json_types import JsonObject, require_json_object
 from soveren_agent_platform.llm.backends.session import SessionLlmBackend
-from soveren_agent_platform.llm.contracts import LlmBackend, LlmRequest, LlmResponse
+from soveren_agent_platform.llm.contracts import ConversationToolRegistryFactory, LlmBackend, LlmRequest, LlmResponse
 from soveren_agent_platform.sandbox import (
     CredentialBindingScope,
     CredentialBrokerCapability,
@@ -60,10 +60,6 @@ from soveren_agent_platform.sessions.sqlite import (
     SQLiteSessionStore,
 )
 
-type ConversationToolRegistryFactory = Callable[
-    [ConversationScope],
-    DynamicToolRegistry | None,
-]
 type TenantCodexCredentialResolver = Callable[
     [str],
     Awaitable[CodexCredentialProvider],
