@@ -104,7 +104,8 @@ jobs:
 
   sandbox-image:
     name: Sandbox image
-    runs-on: ubuntu-latest
+    # The host-relay smoke test exercises the runner's Docker and INPUT chain.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
