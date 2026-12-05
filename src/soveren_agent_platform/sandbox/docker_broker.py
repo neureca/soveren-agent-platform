@@ -1312,6 +1312,10 @@ def _registry_payload(
                     "allowed_request_headers": list(binding.http.allowed_request_headers),
                 }
             )
+            if binding.http.responses_model is not None:
+                # Older broker images reject this kind instead of ignoring the model policy.
+                value["kind"] = "http_responses"
+                value["responses_model"] = binding.http.responses_model
         serialized.append(value)
     payload = json.dumps(
         {

@@ -2619,6 +2619,33 @@ def test_dynamic_tool_registry_fail_closed_for_unknown_tool():
     assert "not registered" in result["contentItems"][0]["text"]
 
 
+def test_flat_dynamic_tools_preserve_turn_allowlist_and_distinguish_namespaces():
+    registry = DynamicToolRegistry()
+    calls = []
+
+    def handle(call):
+        calls.append((call.namespace, call.tool))
+        return "read completed"
+
+    for namespace in ("public", "restricted"):
+        registry.register(DynamicToolSpec("read", "Read fixture", {"type": "object"}, namespace), handle)
+    public, restricted = registry.app_server_specs(flat_functions=True)
+    assert public["name"] != restricted["name"]
+    assert "namespace" not in public and "namespace" not in restricted
+
+    async def run():
+        params = {"callId": "call-1", "threadId": "thread-1", "turnId": "turn-1", "arguments": {}}
+        allowlist = (("public", "read"),)
+        for name in (restricted["name"], "read"):
+            result = await registry.call({**params, "tool": name}, allowlist=allowlist, flat_functions=True)
+            assert not result["success"]
+        result = await registry.call({**params, "tool": public["name"]}, allowlist=allowlist, flat_functions=True)
+        assert result["success"]
+
+    asyncio.run(run())
+    assert calls == [("public", "read")]
+
+
 def test_dynamic_tool_registry_does_not_return_exception_details_to_model():
     registry = DynamicToolRegistry()
     registry.register(

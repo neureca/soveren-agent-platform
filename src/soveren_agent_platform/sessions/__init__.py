@@ -42,6 +42,7 @@ from soveren_agent_platform.sessions.codex_credentials import (
     CodexClientInfo,
     CodexCredentialProvider,
     CodexCredentialProvisioning,
+    CodexDeepSeekCredentials,
     CodexTurnCredentialProvider,
     ExistingCodexCredentials,
 )
@@ -124,6 +125,7 @@ __all__ = [
     "CodexCredentialUnavailable",
     "CodexCredentialProvider",
     "CodexCredentialProvisioning",
+    "CodexDeepSeekCredentials",
     "CodexTurnCredentialProvider",
     "CodexThreadInspector",
     "CloseSessionResult",

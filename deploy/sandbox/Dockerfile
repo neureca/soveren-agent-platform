@@ -14,6 +14,8 @@ RUN apt-get update \
 ENV HOME=/home/soveren
 ENV CODEX_HOME=/codex-home
 
+COPY deploy/sandbox/deepseek-flash-models.json /opt/soveren/deepseek-flash-models.json
+
 USER 10001:10001
 WORKDIR /workspace
 

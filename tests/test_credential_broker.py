@@ -84,6 +84,73 @@ def _remove_tenant(tenant_key: str = "a" * 64) -> bytes:
     ).encode()
 
 
+def test_http_responses_binding_enforces_exact_path_and_model_before_streaming(monkeypatch, capsys):
+    monkeypatch.setattr(credential_broker, "_egress_proxy", lambda: None)
+    monkeypatch.setattr(credential_broker, "_normalize_https_origin", lambda value: value)
+    capability = "a" * 43
+    received = []
+    finish = asyncio.Event()
+    delta = b'data: {"type":"response.output_text.delta","delta":"hello"}\n\n'
+    completed = b'data: {"type":"response.completed"}\n\n'
+
+    async def upstream(request: web.Request) -> web.StreamResponse:
+        received.append((request.path, request.headers.get("Authorization"), await request.json()))
+        response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        await response.prepare(request)
+        await response.write(delta)
+        await finish.wait()
+        await response.write(completed)
+        return response
+
+    async def run():
+        upstream_app = web.Application()
+        upstream_app.router.add_post("/responses", upstream)
+        async with TestServer(upstream_app) as server:
+            payload = json.loads(_http_registry(
+                secret="synthetic-deepseek-key", capability=capability, target_origin=str(server.make_url("/")),
+            ))
+            binding = payload["bindings"][0]
+            binding.update(kind="http_responses", allowed_methods=["POST"], allowed_path_prefixes=["/responses"],
+                           credential_header="Authorization", credential_prefix="Bearer ")
+            with pytest.raises(ValueError, match="require a model"):
+                credential_broker.create_app(registry_payload=json.dumps(payload).encode())
+            binding["responses_model"] = "deepseek-flash"
+            app = credential_broker.create_app(registry_payload=json.dumps(payload).encode())
+            async with TestClient(TestServer(app)) as client:
+                route = f"/bindings/{capability}/responses"
+                allowed = {"model": "deepseek-flash", "stream": True, "input": "synthetic prompt"}
+                async with client.post(route, json={"model": "deepseek-v4-pro"}) as denied:
+                    assert denied.status == 403
+                async with client.post(route, json={"input": "missing model"}) as denied:
+                    assert denied.status == 403
+                for suffix, status in (("/compact", 403), ("/", 403), ("?mode=other", 400)):
+                    async with client.post(route + suffix, json=allowed) as denied:
+                        assert denied.status == status
+                async with client.get(route) as denied:
+                    assert denied.status == 405
+                async with client.post(route, data=b'not-json') as denied:
+                    assert denied.status == 415
+                async with client.post(
+                    route, data=b'{"model":"deepseek-v4-pro","model":"deepseek-flash"}',
+                    headers={"Content-Type": "application/json"},
+                ) as denied:
+                    assert denied.status == 400
+                assert received == []
+                try:
+                    async with client.post(route, json=allowed, headers={"Authorization": "attacker"}) as response:
+                        assert response.status == 200
+                        assert response.content_type == "text/event-stream"
+                        assert await asyncio.wait_for(response.content.readexactly(len(delta)), 3) == delta
+                        finish.set()
+                        assert await response.read() == completed
+                finally:
+                    finish.set()
+                assert received == [("/responses", "Bearer synthetic-deepseek-key", allowed)]
+
+    asyncio.run(run())
+    assert "synthetic-deepseek-key" not in capsys.readouterr().out
+
+
 def test_credential_broker_replaces_auth_and_only_forwards_responses_routes(monkeypatch, capsys):
     monkeypatch.setattr(credential_broker, "_egress_proxy", lambda: None)
 

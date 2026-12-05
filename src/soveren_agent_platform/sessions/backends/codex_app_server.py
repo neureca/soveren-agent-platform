@@ -258,6 +258,7 @@ class JsonRpcStdioClient:
         env: dict[str, str],
         request_timeout_s: float,
         dynamic_tools: DynamicToolRegistry | None = None,
+        flat_dynamic_tools: bool = False,
         max_concurrent_dynamic_tool_calls: int = DEFAULT_MAX_CONCURRENT_DYNAMIC_TOOL_CALLS,
         max_json_rpc_frame_bytes: int = DEFAULT_MAX_JSON_RPC_FRAME_BYTES,
         max_turn_output_bytes: int = DEFAULT_MAX_TURN_OUTPUT_BYTES,
@@ -267,6 +268,7 @@ class JsonRpcStdioClient:
         self.env = env
         self.request_timeout_s = request_timeout_s
         self.dynamic_tools = dynamic_tools
+        self.flat_dynamic_tools = flat_dynamic_tools
         self.max_concurrent_dynamic_tool_calls = _positive_int(
             max_concurrent_dynamic_tool_calls,
             name="max_concurrent_dynamic_tool_calls",
@@ -657,6 +659,7 @@ class JsonRpcStdioClient:
             params,
             execution_context=execution_context,
             allowlist=allowlist,
+            flat_functions=self.flat_dynamic_tools,
         )
 
     async def _send_response(self, request_id: Any, result: Any) -> None:
@@ -879,6 +882,7 @@ class CodexAppServerBackend:
         approval_policy: str = "never",
         developer_instructions: str | None = None,
         dynamic_tools: DynamicToolRegistry | list[DynamicToolSpec | dict[str, Any]] | None = None,
+        flat_dynamic_tools: bool = False,
         output_schema: dict[str, Any] | None = None,
         collaboration_mode: CodexCollaborationMode | None = None,
         create_cwd: bool = True,
@@ -902,6 +906,7 @@ class CodexAppServerBackend:
         if dynamic_tools is not None and not isinstance(dynamic_tools, DynamicToolRegistry) and client is None:
             raise ValueError("dynamic tool specs without handlers require an explicit custom Codex client")
         self.dynamic_tools = dynamic_tools
+        self.flat_dynamic_tools = flat_dynamic_tools
         self.output_schema = output_schema
         if collaboration_mode is not None and not isinstance(collaboration_mode, CodexCollaborationMode):
             raise TypeError("collaboration_mode must be a CodexCollaborationMode")
@@ -1607,6 +1612,7 @@ class CodexAppServerBackend:
                     if isinstance(self.dynamic_tools, DynamicToolRegistry)
                     else None
                 ),
+                flat_dynamic_tools=self.flat_dynamic_tools,
             )
             try:
                 info = {"name": self.client_info.name, "version": self.client_info.version}
@@ -1641,7 +1647,7 @@ class CodexAppServerBackend:
                 raise ValueError("dynamic tool allowlist requested without a dynamic tool registry")
             return []
         if isinstance(self.dynamic_tools, DynamicToolRegistry):
-            return self.dynamic_tools.app_server_specs(allowlist=selected)
+            return self.dynamic_tools.app_server_specs(allowlist=selected, flat_functions=self.flat_dynamic_tools)
         specs = normalize_dynamic_tool_specs(self.dynamic_tools)
         if selected is None:
             return specs

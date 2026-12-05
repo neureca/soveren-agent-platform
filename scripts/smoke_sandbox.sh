@@ -60,6 +60,7 @@ from soveren_agent_platform.sandbox import (
 from soveren_agent_platform.sessions import (
     CodexApiKeyCredentials,
     CodexCollaborationMode,
+    CodexDeepSeekCredentials,
     ConversationScope,
     OpenSpec,
 )
@@ -77,9 +78,12 @@ import os
 
 needles = (
     b"sk-smoke-provider-secret",
+    b"synthetic-deepseek-smoke-key",
     b"github-smoke-invalid-secret",
     b"github-smoke-tenant-invalid-secret",
 )
+if any(needle in value for needle in needles for value in os.environb.values()):
+    raise SystemExit("protected credential leaked into sandbox environment")
 overlap = max(map(len, needles)) - 1
 for base in ("/codex-home", "/workspace"):
     for root, _, files in os.walk(base, onerror=lambda _: None):
@@ -180,6 +184,12 @@ async def main() -> None:
                 scope="tenant",
             ),
         )
+        deepseek = await CodexDeepSeekCredentials("synthetic-deepseek-smoke-key").provision(manager, handle)
+        deepseek_base_url = next(
+            json.loads(override.split("=", 1)[1])
+            for override in deepseek.config_overrides
+            if override.startswith("model_providers.soveren_deepseek.base_url=")
+        )
     except BaseException:
         await manager.destroy(handle)
         raise
@@ -236,6 +246,13 @@ async def main() -> None:
               "${SOVEREN_GITHUB_URL}/rate_limit")" = 401
             test "$(curl -sS -o /dev/null -w '%{http_code}' \
               "${SOVEREN_GITHUB_URL}/user")" = 403
+            test -r /opt/soveren/deepseek-flash-models.json
+            test "$(curl -sS -o /dev/null -w '%{http_code}' \
+              -H 'content-type: application/json' -d '{"model":"deepseek-v4-pro"}' \
+              "${SOVEREN_DEEPSEEK_URL}/responses")" = 403
+            test "$(curl -sS -o /dev/null -w '%{http_code}' \
+              -H 'content-type: application/json' -d '{"model":"deepseek-flash"}' \
+              "${SOVEREN_DEEPSEEK_URL}/responses/compact")" = 403
             test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:80)" = 403
             test "$(curl -sS -o /dev/null -w '%{http_code}' http://169.254.169.254)" = 403
             if curl --noproxy '*' --connect-timeout 2 --max-time 3 -fsS \
@@ -247,6 +264,7 @@ async def main() -> None:
             "NO_PROXY": f"soveren-credential-broker,{broker.network_ip}",
             "SOVEREN_GATEWAY": gateway,
             "SOVEREN_GITHUB_URL": github.base_url,
+            "SOVEREN_DEEPSEEK_URL": deepseek_base_url,
             "no_proxy": f"soveren-credential-broker,{broker.network_ip}",
         })
         await manager.run_command(handle, ["python3", "-c", SECRET_SCAN_SCRIPT])
@@ -257,7 +275,7 @@ async def main() -> None:
         ])
         broker_id = broker_container.stdout.strip()
         inspected = await manager.runner.run(["docker", "inspect", broker_id])
-        if b"sk-smoke-provider-secret" in inspected.stdout.encode():
+        if any(key in inspected.stdout for key in ("sk-smoke-provider-secret", "synthetic-deepseek-smoke-key")):
             raise AssertionError("provider key leaked into Docker metadata")
         if b"github-smoke-invalid-secret" in inspected.stdout.encode():
             raise AssertionError("generic credential leaked into Docker metadata")

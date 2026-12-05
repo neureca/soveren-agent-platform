@@ -584,8 +584,10 @@ class CredentialBroker:
                         max_size=current_binding.limits.max_request_bytes,
                         actual_size=request_bytes,
                     )
-                if current_binding.kind == "openai_responses":
-                    _enforce_model_policy(body, current_binding.allowed_models)
+                http_responses = current_binding.kind == "http_responses"
+                if http_responses and request.content_type != "application/json":
+                    raise web.HTTPUnsupportedMediaType(text="Responses requests must use application/json")
+                _enforce_model_policy(body, current_binding.allowed_models, strict_json=http_responses)
                 if not await runtime.allow_rate(current_binding.limits.requests_per_minute):
                     raise web.HTTPTooManyRequests(text="credential request rate exceeded")
                 headers = _request_headers(
@@ -593,6 +595,8 @@ class CredentialBroker:
                     binding=current_binding,
                     upstream=upstream,
                 )
+                if http_responses:
+                    headers["Content-Type"] = "application/json"
                 binding = current_binding
             session = self._session
             if session is None:
@@ -678,6 +682,11 @@ class CredentialBroker:
         if request.method not in binding.allowed_methods:
             raise web.HTTPMethodNotAllowed(request.method, binding.allowed_methods)
         path = _request_binding_path(request.match_info.get("tail", ""))
+        if binding.kind == "http_responses":
+            if path != "/responses":
+                raise web.HTTPForbidden(text="request path is not allowed for this credential binding")
+            if request.query_string:
+                raise web.HTTPBadRequest(text="query parameters are not supported")
         if not any(_path_matches_prefix(path, prefix) for prefix in binding.allowed_path_prefixes):
             raise web.HTTPForbidden(text="request path is not allowed for this credential binding")
         if binding.target_origin is None:
@@ -868,7 +877,7 @@ def _parse_binding(value: Any) -> BrokerBinding:
     kind = value.get("kind")
     if not isinstance(binding_id, str) or not BINDING_ID_RE.fullmatch(binding_id):
         raise ValueError("credential binding id is invalid")
-    if kind not in {"http", "openai_responses"}:
+    if kind not in {"http", "http_responses", "openai_responses"}:
         raise ValueError("credential binding kind is invalid")
     secret = _decode_secret(value.get("secret"))
     local_ips = _parse_local_ips(value.get("allowed_local_ips"))
@@ -918,6 +927,15 @@ def _parse_binding(value: Any) -> BrokerBinding:
     if not methods or any(method not in HTTP_METHODS for method in methods):
         raise ValueError("HTTP credential methods are invalid")
     prefixes = _parse_path_prefixes(value.get("allowed_path_prefixes"))
+    response_models: frozenset[str] = frozenset()
+    if kind == "http_responses":
+        model = value.get("responses_model")
+        if (
+            not isinstance(model, str) or not model or model.strip() != model
+            or methods != {"POST"} or prefixes != ("/responses",)
+        ):
+            raise ValueError("HTTP Responses bindings require a model and exactly POST /responses")
+        response_models = frozenset({model})
     request_headers = frozenset(
         header.lower() for header in _parse_string_set(value.get("allowed_request_headers"), name="request headers")
     )
@@ -943,6 +961,7 @@ def _parse_binding(value: Any) -> BrokerBinding:
         allowed_methods=methods,
         allowed_path_prefixes=prefixes,
         allowed_request_headers=request_headers,
+        allowed_models=response_models,
     )
 
 
@@ -1062,16 +1081,28 @@ def _ensure_binding_access(local_ip: str, binding: BrokerBinding) -> None:
         raise web.HTTPForbidden(text="credential binding is not authorized for this conversation network")
 
 
-def _enforce_model_policy(body: bytes | bytearray, allowed_models: frozenset[str]) -> None:
+def _enforce_model_policy(
+    body: bytes | bytearray, allowed_models: frozenset[str], *, strict_json: bool = False,
+) -> None:
     if not allowed_models:
         return
     try:
-        payload: Any = json.loads(body)
-    except json.JSONDecodeError as exc:
+        payload: Any = (
+            json.loads(body.decode("utf-8"), object_pairs_hook=_unique_json_object)
+            if strict_json else json.loads(body)
+        )
+    except (ValueError, RecursionError) as exc:
         raise web.HTTPBadRequest(text="request body must be JSON") from exc
     model = payload.get("model") if isinstance(payload, dict) else None
     if not isinstance(model, str) or model not in allowed_models:
         raise web.HTTPForbidden(text="model is not allowed for this tenant")
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("duplicate JSON object key")
+    return value
 
 
 def _remaining_timeout(deadline: float) -> float:

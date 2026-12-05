@@ -18,7 +18,7 @@ a tagged git source:
 
 ```toml
 dependencies = [
-  "soveren-agent-platform>=0.15,<0.16",
+  "soveren-agent-platform>=0.16,<0.17",
 ]
 ```
 
@@ -1377,6 +1377,53 @@ Code inside a conversation sandbox cannot read the real API key, but it can cons
 the organization's permitted inference capacity through the broker. Use upstream
 OpenAI project budgets in addition to broker limits.
 
+### DeepSeek Flash for sandboxed Codex
+
+Use the Soveren 0.16.0 package and matching runtime images. Resolve the key in
+the trusted application process, with the same tenant authorization as the other
+credential providers.
+
+```python
+from soveren_agent_platform.sessions import CodexDeepSeekCredentials
+
+
+async def credentials_for_tenant(tenant_id: str):
+    return CodexDeepSeekCredentials(await application_secrets.deepseek_api_key(tenant_id))
+
+
+codex_runtime = platform.configure_sandboxed_codex(
+    credentials_for_tenant=credentials_for_tenant,
+    model="deepseek-flash",
+)
+```
+
+The broker injects the key only on `POST https://api.deepseek.com/responses` for
+JSON requests with `model="deepseek-flash"`. The sandbox gets only a
+conversation-scoped capability URL. The broker rejects subpaths, query
+parameters, other methods and other models before forwarding. The corresponding
+`HttpCredentialBinding.responses_model` option requires exactly `POST /responses`
+and an explicit model. In a mixed deployment, older broker images reject this
+binding at provisioning.
+
+The sandbox image supplies a model catalog for its pinned Codex 0.143.0 with a
+1,048,576-token context window. Codex streams over HTTP and resends conversation
+context and tool results in `input`. Dynamic tool namespaces are represented by
+stable function names, with the original conversation and turn allowlists applied
+when the host dispatches each call. Selected deferred tools are advertised as
+ordinary functions. Typed output travels as `text.format` and Codex compacts
+locally by asking the same Responses endpoint for a summary. The runtime keeps
+native thread state for restart and resume in this provider mode.
+
+Start a fresh native Codex thread when switching providers. The persisted native
+thread records the tool declarations in use when it was created. Keep provider
+selection and secret file access in the trusted application. Enable this mode only
+for conversations whose prompts and authorized tool results may go to DeepSeek.
+
+See the [DeepSeek Codex setup](https://api-docs.deepseek.com/quick_start/agent_integrations/codex/)
+and [Responses compatibility guide](https://api-docs.deepseek.com/guides/responses_api/).
+
+### Sign in with ChatGPT
+
 For SIWC ChatGPT-plan inference, use the separate public
 `CodexChatGPTPlanCredentials` provider:
 
@@ -1462,9 +1509,9 @@ explicitly selects credentials already persisted in the conversation container.
 Those two trusted-login providers remain readable by code inside their conversation
 sandbox and are not substitutes for API-key brokering.
 
-The packaged images are `ghcr.io/neureca/soveren-codex-sandbox:0.15.0`,
-`ghcr.io/neureca/soveren-sandbox-egress:0.15.0`, and
-`ghcr.io/neureca/soveren-credential-broker:0.15.0`. Codex runs as UID 10001. The
+The packaged images are `ghcr.io/neureca/soveren-codex-sandbox:0.16.0`,
+`ghcr.io/neureca/soveren-sandbox-egress:0.16.0`, and
+`ghcr.io/neureca/soveren-credential-broker:0.16.0`. Codex runs as UID 10001. The
 runtime drops Linux capabilities, enables
 `no-new-privileges`, limits CPU, memory, PIDs, `/tmp`, and the writable container
 layer, and permits only TCP traffic to Squid on port 3128 and the shared credential

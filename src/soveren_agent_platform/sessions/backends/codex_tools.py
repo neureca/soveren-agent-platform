@@ -1,6 +1,7 @@
 """Codex app-server dynamic tool contracts."""
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import logging
@@ -146,8 +147,17 @@ class DynamicToolRegistry:
         self,
         *,
         allowlist: DynamicToolAllowlist | None = None,
+        flat_functions: bool = False,
     ) -> list[dict[str, Any]]:
-        return [spec.to_app_server() for spec in self.specs(allowlist=allowlist)]
+        specs = self.specs(allowlist=allowlist)
+        if not flat_functions:
+            return [spec.to_app_server() for spec in specs]
+        self._flat_selectors()
+        return [
+            {"name": _flat_tool_name(spec.namespace, spec.name),
+             "description": spec.description, "inputSchema": spec.input_schema}
+            for spec in specs
+        ]
 
     async def call(
         self,
@@ -155,9 +165,17 @@ class DynamicToolRegistry:
         *,
         execution_context: ToolExecutionContext | None = None,
         allowlist: DynamicToolAllowlist | None = None,
+        flat_functions: bool = False,
     ) -> dict[str, Any]:
         reference = str(params.get("callId") or "unknown")
         try:
+            if flat_functions:
+                tool = params.get("tool")
+                selector = self._flat_selectors().get(tool) if isinstance(tool, str) else None
+                if params.get("namespace") is not None or selector is None:
+                    return DynamicToolResult.text("Dynamic tool is not registered.", success=False).to_app_server()
+                namespace, name = selector
+                params = {**params, "namespace": namespace, "tool": name}
             call = DynamicToolCall.from_app_server(
                 params,
                 execution_context=execution_context,
@@ -174,6 +192,12 @@ class DynamicToolRegistry:
                 f"Dynamic tool failed. Reference: {reference}",
                 success=False,
             ).to_app_server()
+
+    def _flat_selectors(self) -> dict[str, tuple[str | None, str]]:
+        selectors = {_flat_tool_name(namespace, name): (namespace, name) for namespace, name in self._tools}
+        if len(selectors) != len(self._tools):
+            raise ValueError("dynamic tool names collide when represented as flat functions")
+        return selectors
 
     async def dispatch(
         self,
@@ -263,3 +287,12 @@ def _validate_dynamic_tool_namespace(namespace: object) -> None:
             "dynamic tool namespace must match ^[a-zA-Z0-9_-]+$ "
             f"to match Codex app-server: {namespace!r}"
         )
+
+
+def _flat_tool_name(namespace: str | None, name: str) -> str:
+    if namespace is None:
+        return name
+    # Stable across app-server restarts because Codex persists the exposed name in the thread.
+    digest = hashlib.sha256(f"{namespace}\0{name}".encode()).hexdigest()[:16]
+    readable = re.sub(r"[^a-zA-Z0-9_-]", "_", f"{namespace}_{name}")
+    return f"{readable[:47]}_{digest}"
