@@ -1,6 +1,8 @@
 """Conversation history contracts, adapters, and tools."""
 
 from soveren_agent_platform.conversation_history.contracts import (
+    ConversationAuthor,
+    ConversationAuthorReader,
     ConversationHistoryStore,
     ConversationMessage,
     ConversationSearchHit,
@@ -14,6 +16,8 @@ from soveren_agent_platform.conversation_history.tools import (
 
 __all__ = [
     "CONVERSATION_HISTORY_TOOL_NAMESPACE",
+    "ConversationAuthor",
+    "ConversationAuthorReader",
     "ConversationHistoryStore",
     "ConversationMessage",
     "ConversationSearchHit",

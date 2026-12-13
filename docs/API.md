@@ -18,7 +18,7 @@ a tagged git source:
 
 ```toml
 dependencies = [
-  "soveren-agent-platform>=0.17,<0.18",
+  "soveren-agent-platform>=0.18,<0.19",
 ]
 ```
 
@@ -950,7 +950,7 @@ failed close cannot replace the cause of the failed model call.
 
 ## Direct DeepSeek Responses
 
-Install `soveren-agent-platform==0.17.0` and compose the backend in the trusted
+Install `soveren-agent-platform==0.18.0` and compose the backend in the trusted
 application process. The application resolves and authorizes access to the API
 key before constructing the backend.
 
@@ -1556,9 +1556,9 @@ explicitly selects credentials already persisted in the conversation container.
 Those two trusted-login providers remain readable by code inside their conversation
 sandbox and are not substitutes for API-key brokering.
 
-The packaged images are `ghcr.io/neureca/soveren-codex-sandbox:0.17.0`,
-`ghcr.io/neureca/soveren-sandbox-egress:0.17.0`, and
-`ghcr.io/neureca/soveren-credential-broker:0.17.0`. Codex runs as UID 10001. The
+The packaged images are `ghcr.io/neureca/soveren-codex-sandbox:0.18.0`,
+`ghcr.io/neureca/soveren-sandbox-egress:0.18.0`, and
+`ghcr.io/neureca/soveren-credential-broker:0.18.0`. Codex runs as UID 10001. The
 runtime drops Linux capabilities, enables
 `no-new-privileges`, limits CPU, memory, PIDs, `/tmp`, and the writable container
 layer, and permits only TCP traffic to Squid on port 3128 and the shared credential
@@ -2426,3 +2426,22 @@ entire file list fits the initial response; continued windows remain scoped by
 Ref-bound PR snapshots freeze per PR number and exact selected anchor pair, so
 retries use the same identity. Existing explicit-number grants still freeze once
 per connector without anchor arguments. The proof cache is cleared on revoke.
+
+
+## Optional MCP HTTP adapter
+
+Install the platform's `mcp` extra. Register `McpTool` definitions and create a
+`create_mcp_http_app` with the external HTTPS `/mcp` resource URL, authorized
+issuer, and the application's MCP SDK `TokenVerifier`. Attach it to
+`AgentPlatformApp.add_worker` using `run_mcp_http(app, stop_event, port=...)`.
+The HTTPS proxy must preserve the resource Host and route both `/mcp` and
+`/.well-known/oauth-protected-resource/mcp` to that loopback listener.
+Browser origins can be allowed explicitly when needed. Read and write scopes
+are defined and issued by the application.
+
+The adapter uses stateless Streamable HTTP and structured results. A caller
+that retries a business operation must supply the same application-level ID.
+
+`SQLiteConversationHistoryStore.find_authors` returns the latest observed author
+profile within one tenant, conversation and channel. Results are bounded and
+contain author metadata only. The caller authorizes the conversation first.
