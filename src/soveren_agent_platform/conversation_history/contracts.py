@@ -32,6 +32,20 @@ class ConversationSearchHit:
     context: tuple[ConversationMessage, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class ConversationAuthor:
+    author_id: str
+    username: str | None
+    display_name: str | None
+
+
+class ConversationAuthorReader(Protocol):
+    async def find_authors(
+        self, *, tenant_id: str, source_id: str, channel: str, query: str,
+        include_ids: tuple[str, ...] = (), limit: int = 25,
+    ) -> list[ConversationAuthor]: ...
+
+
 class ConversationHistoryStore(Protocol):
     async def record(
         self,

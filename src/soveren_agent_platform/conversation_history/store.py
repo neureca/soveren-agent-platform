@@ -10,6 +10,7 @@ import uuid
 from typing import Any
 
 from soveren_agent_platform.conversation_history.contracts import (
+    ConversationAuthor,
     ConversationMessage,
     ConversationSearchHit,
     MessageDirection,
@@ -113,6 +114,39 @@ def get_message(
         (message_id, tenant_id, source_id),
     ).fetchone()
     return row_to_message(row) if row is not None else None
+
+
+def find_authors(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: str,
+    source_id: str,
+    channel: str,
+    query: str,
+    include_ids: tuple[str, ...] = (),
+    limit: int = 25,
+) -> list[ConversationAuthor]:
+    _validate_scope(tenant_id, source_id)
+    if len(query) > MAX_SEARCH_QUERY_CHARS or len(include_ids) > 100:
+        raise ValueError("author search exceeds the query bounds")
+    safe_limit = _bounded(limit, name="limit", maximum=100)
+    conn.create_function("soveren_casefold", 1, str.casefold, deterministic=True)
+    extra_filter = ""
+    if include_ids:
+        extra_filter = " OR author_id IN (" + ",".join("?" for _ in include_ids) + ")"
+    rows = conn.execute(
+        "WITH authors AS ("
+        " SELECT author_id, author_username, author_display_name, occurred_at, rowid AS message_rowid,"
+        " ROW_NUMBER() OVER (PARTITION BY author_id ORDER BY occurred_at DESC, rowid DESC) AS position"
+        " FROM conversation_messages WHERE tenant_id = ? AND source_id = ?"
+        " AND channel = ? AND direction = 'inbound' AND author_id IS NOT NULL"
+        ") SELECT author_id, author_username, author_display_name FROM authors WHERE position = 1"
+        " AND (instr(soveren_casefold(coalesce(author_username, '')), ?) > 0"
+        " OR instr(soveren_casefold(coalesce(author_display_name, '')), ?) > 0"
+        + extra_filter + ") ORDER BY occurred_at DESC, message_rowid DESC LIMIT ?",
+        (tenant_id, source_id, channel, query.casefold(), query.casefold(), *include_ids, safe_limit),
+    )
+    return [ConversationAuthor(row["author_id"], row["author_username"], row["author_display_name"]) for row in rows]
 
 
 def recent_messages(

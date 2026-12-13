@@ -775,3 +775,13 @@ change reports. Optional PR-from-refs grants are immutable and preserve explicit
 PR-number behavior; discovery cannot authorize an unapproved feature head. The
 existing fixed origin, bounded response/deadline, revocation and safe-error
 boundaries also apply to history and diff. No clone, new index or write API.
+
+
+## MCP tools
+
+`McpTool` is an app-provided asynchronous handler with input and output JSON
+schemas and a required scope. Handlers receive a caller derived from the
+application's token verifier. The adapter enforces scope on listing and direct
+invocation, validates arguments and results, and maps explicit `McpToolError`
+values to structured tool errors. Each request reauthenticates. The MCP adapter
+does not retry a handler or assign business operation IDs.

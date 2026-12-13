@@ -36,6 +36,15 @@ local repo: soveren-agent-platform
 The local repo name may change independently from the Python package. Do not
 rename the Python distribution/import namespace without an explicit migration.
 
+## Optional MCP Ingress
+
+The `mcp` extra supplies an authenticated Streamable HTTP adapter. A consuming
+application registers typed tools and attaches the listener as a supervised
+worker in its own process. The listener binds loopback. The deployment owns
+HTTPS routing and the application's authorization server. The adapter checks
+each request's resource audience and tool scope. Applications own verified
+client identity policies, business behavior, persistence, and side effects.
+
 ## Organization And Conversation Boundaries
 
 `tenant_id` identifies the organization that owns configuration, billing, and

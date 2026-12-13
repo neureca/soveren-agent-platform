@@ -6,6 +6,7 @@ from typing import Any
 
 from soveren_agent_platform.conversation_history import store
 from soveren_agent_platform.conversation_history.contracts import (
+    ConversationAuthor,
     ConversationMessage,
     ConversationSearchHit,
     MessageDirection,
@@ -61,6 +62,15 @@ class SQLiteConversationHistoryStore(SQLiteAdapter):
             message_id,
             tenant_id=tenant_id,
             source_id=source_id,
+        )
+
+    async def find_authors(
+        self, *, tenant_id: str, source_id: str, channel: str, query: str,
+        include_ids: tuple[str, ...] = (), limit: int = 25,
+    ) -> list[ConversationAuthor]:
+        return await run_sqlite(
+            self._conn, store.find_authors, tenant_id=tenant_id, source_id=source_id,
+            channel=channel, query=query, include_ids=include_ids, limit=limit,
         )
 
     async def recent(
